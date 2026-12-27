@@ -120,6 +120,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
             Route::get('/forms', [AdminFormDefinitionController::class, 'index'])->name('forms.index');
             Route::post('/forms', [AdminFormDefinitionController::class, 'store'])->name('forms.store');
+            Route::delete('/forms/{formDefinition}', [AdminFormDefinitionController::class, 'destroy'])->name('forms.destroy');
             Route::patch('/forms/{formDefinition}', [AdminFormDefinitionController::class, 'update'])->name('forms.update');
 
             Route::get('/forms/join-us', [AdminFormDefinitionController::class, 'joinUs'])->name('forms.join-us');
@@ -137,6 +138,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
 
         Route::middleware('admin.permission:view_submissions')->group(function () {
+            Route::get('/submissions/export-zip', [SubmissionController::class, 'exportZip'])->name('submissions.exportZip');
+            Route::get('/submissions/attachments/{upload}', [SubmissionController::class, 'attachment'])->name('submissions.attachment');
             Route::get('/submissions/export', [SubmissionController::class, 'export'])->name('submissions.export');
             Route::get('/submissions', [SubmissionController::class, 'index'])->name('submissions.index');
             Route::get('/submissions/{submission}', [SubmissionController::class, 'show'])->name('submissions.show');

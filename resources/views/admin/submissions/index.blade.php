@@ -4,15 +4,18 @@
 @section('page_title', 'Submissions')
 
 @php
+    $exportFilters = request()->only('from', 'to', 'form_id', 'status');
     $statusLabels = collect(\App\Models\FormSubmission::STATUSES)
         ->mapWithKeys(fn ($s) => [$s => __('admin.status_'.$s)])
         ->all();
 @endphp
 
 @section('content')
-<div class="flex items-center justify-end mb-6">
-    <a href="{{ route('admin.submissions.export', request()->only('from','to','form_id')) }}"
+<div class="flex flex-wrap gap-2 items-center justify-end mb-6">
+    <a href="{{ route('admin.submissions.export', $exportFilters) }}"
        class="ssbc-admin-btn-primary">Export Excel</a>
+    <a href="{{ route('admin.submissions.exportZip', $exportFilters) }}"
+       class="ssbc-admin-btn-primary" title="Excel workbook and uploaded files">Export ZIP</a>
 </div>
 
 {{-- Status filter pills with live counts (scoped to the form/date filters) --}}
@@ -44,7 +47,7 @@
             <option value="">All forms</option>
             @foreach($forms as $form)
                 <option value="{{ $form->form_id }}" @selected(request('form_id') === $form->form_id)>
-                    {{ $form->title_en }}
+                    {{ $form->title_en }}{{ $form->trashed() ? " (deleted)" : "" }}
                 </option>
             @endforeach
         </select>

@@ -99,6 +99,42 @@ class PrivateFormTest extends TestCase
         ]))->assertNotFound();
     }
 
+    public function test_duplicate_names_are_reported_inline(): void
+    {
+        $this->privateForm();
+        $this->actingAs(User::factory()->create())->from('/admin/forms')->post('/admin/forms', [
+            'title_en' => ' board nomination ', 'title_ar' => 'Board Nomination',
+        ])->assertRedirect('/admin/forms')->assertSessionHasErrors([
+            'title_en' => 'This form name already exists.', 'title_ar' => 'This form name already exists.',
+        ]);
+        $this->get('/admin/forms')->assertSee('This form name already exists.');
+    }
+
+    public function test_editing_and_deleting_keeps_historical_records_separate(): void
+    {
+        $form = $this->privateForm();
+        $url = $form->publicUrl();
+        $this->actingAs(User::factory()->create())->get("/admin/forms/$form->id/builder")
+            ->assertOk()->assertSee('Edit form details')->assertSee('Delete form');
+        $titles = $form->only('title_en', 'title_ar');
+        $this->patch("/admin/forms/$form->id", $titles + [
+            'description_en' => 'Updated instructions', 'description_ar' => 'تعليمات جديدة',
+        ])->assertSessionHasNoErrors();
+        $this->get($url)->assertOk()->assertSee('Updated instructions');
+        $this->get($form->publicUrl('ar'))->assertSee('تعليمات جديدة');
+        $submission = $form->submissions()->create(['display_name' => 'Test applicant']);
+        $this->delete("/admin/forms/$form->id")->assertRedirect('/admin/forms');
+        $this->assertSoftDeleted($form);
+        $this->get($url)->assertNotFound();
+        $this->post('/admin/forms', $titles)->assertSessionHasNoErrors();
+        $new = FormDefinition::where('title_en', $form->title_en)->firstOrFail();
+        $this->assertNotSame($form->form_id, $new->form_id);
+        $this->assertSame(0, $new->submissions()->count());
+        $this->assertSame($form->id, $submission->fresh()->formDefinition->id);
+        $this->get('/admin/submissions')->assertOk()->assertSee('Board Nomination (deleted)');
+        $this->delete('/admin/forms/'.FormDefinition::where('form_id', 'join-us')->firstOrFail()->id)->assertForbidden();
+    }
+
     private function privateForm(): FormDefinition
     {
         return FormDefinition::create([

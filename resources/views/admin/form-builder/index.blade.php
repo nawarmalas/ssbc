@@ -1,13 +1,13 @@
 @extends('layouts.admin')
 
-@section('title', 'Form Builder — Join Us')
+@section('title', 'Form Builder — ' . $formDefinition->title_en)
 
 @section('page_title', 'Form Builder - ' . $formDefinition->title_en)
 
 @section('content')
 <div class="w-12 h-px bg-ssbc-gold mb-4"></div>
 <div class="flex items-center justify-between mb-8">
-    <h1 class="text-2xl font-display font-bold text-ssbc-green">Form Builder — Join Us</h1>
+    <h1 class="text-2xl font-display font-bold text-ssbc-green">Form Builder — {{ $formDefinition->title_en }}</h1>
     <div class="flex gap-3">
         <a href="{{ route('admin.forms.index') }}"
            class="ssbc-btn-outline-dark text-sm">← Back to Forms</a>
@@ -15,6 +15,22 @@
            class="ssbc-btn-outline-dark text-sm">Preview Form ↗</a>
     </div>
 </div>
+
+@if($formDefinition->isPrivate())
+    <details class="ssbc-admin-card p-4 mb-6" @if($errors->any()) open @endif>
+        <summary class="cursor-pointer font-semibold text-ssbc-green">Edit form details</summary>
+        <form method="POST" action="{{ route('admin.forms.update', $formDefinition) }}" class="mt-4 space-y-4">
+            @csrf @method('PATCH')
+            @include('admin.forms.details', ['editingForm' => $formDefinition])
+            <button class="ssbc-admin-btn-primary" type="submit">Save details</button>
+        </form>
+        <form method="POST" action="{{ route('admin.forms.destroy', $formDefinition) }}"
+              class="mt-4 border-t pt-4" onsubmit="return confirm('Delete this form and deactivate its link? Existing submissions and uploads will be kept.')">
+            @csrf @method('DELETE')
+            <button type="submit" class="text-sm font-semibold text-red-700">Delete form</button>
+        </form>
+    </details>
+@endif
 
 <div x-data="formBuilder()" x-init="init()">
     <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

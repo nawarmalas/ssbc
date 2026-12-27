@@ -40,10 +40,6 @@
                                 @if($form->isPrivate())
                                     <form method="POST" action="{{ route('admin.forms.update', $form) }}" class="inline">
                                         @csrf @method('PATCH')
-                                        <input type="hidden" name="title_en" value="{{ $form->title_en }}">
-                                        <input type="hidden" name="title_ar" value="{{ $form->title_ar }}">
-                                        <input type="hidden" name="description_en" value="{{ $form->description_en }}">
-                                        <input type="hidden" name="description_ar" value="{{ $form->description_ar }}">
                                         <input type="hidden" name="is_active" value="{{ $form->is_active ? 0 : 1 }}">
                                         <button type="submit" class="ssbc-link-gold">
                                             {{ $form->is_active ? 'Disable' : 'Enable' }}
@@ -61,22 +57,7 @@
     <form method="POST" action="{{ route('admin.forms.store') }}" class="ssbc-admin-card p-6 space-y-4">
         @csrf
         <h2 class="font-display font-bold text-ssbc-green">New Private Form</h2>
-        <div>
-            <label class="ssbc-admin-label" for="title_en">Title English</label>
-            <input id="title_en" name="title_en" required class="ssbc-admin-input" value="{{ old('title_en') }}">
-        </div>
-        <div>
-            <label class="ssbc-admin-label" for="title_ar">Title Arabic</label>
-            <input id="title_ar" name="title_ar" required dir="rtl" class="ssbc-admin-input" value="{{ old('title_ar') }}">
-        </div>
-        <div>
-            <label class="ssbc-admin-label" for="description_en">Description English</label>
-            <textarea id="description_en" name="description_en" rows="3" class="ssbc-admin-input">{{ old('description_en') }}</textarea>
-        </div>
-        <div>
-            <label class="ssbc-admin-label" for="description_ar">Description Arabic</label>
-            <textarea id="description_ar" name="description_ar" rows="3" dir="rtl" class="ssbc-admin-input">{{ old('description_ar') }}</textarea>
-        </div>
+        @include('admin.forms.details')
         <button type="submit" class="ssbc-admin-btn-primary w-full">Create Private Form</button>
     </form>
 </div>

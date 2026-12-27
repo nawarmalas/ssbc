@@ -4,10 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class FormDefinition extends Model
 {
+    use SoftDeletes;
+
     public const VISIBILITY_PUBLIC = 'public';
     public const VISIBILITY_PRIVATE = 'private';
 
@@ -70,17 +73,17 @@ class FormDefinition extends Model
 
     public static function uniqueSlug(string $title, ?int $ignoreId = null): string
     {
-        $base = Str::slug($title) ?: 'private-form';
+        $base = substr(Str::slug($title) ?: 'private-form', 0, 56);
         $slug = $base;
         $i = 2;
 
         while (
-            static::query()
+            static::withTrashed()
                 ->where('slug', $slug)
                 ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
                 ->exists()
         ) {
-            $slug = $base.'-'.$i;
+            $slug = substr($base, 0, 55 - strlen((string) $i)).'-'.$i;
             $i++;
         }
 

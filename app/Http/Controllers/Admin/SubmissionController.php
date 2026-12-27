@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\FormDefinition;
 use App\Models\FormSection;
 use App\Models\FormSubmission;
+use App\Models\FormUpload;
+use Illuminate\Support\Facades\Storage;
 use Mpdf\Mpdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,7 +62,9 @@ class SubmissionController extends Controller
 
         $submissions = $query->paginate(30)->withQueryString();
 
-        $forms = FormDefinition::orderBy('title_en')->get();
+        $forms = FormDefinition::withTrashed()
+            ->where(fn ($q) => $q->whereNull('deleted_at')->orWhereHas('submissions'))
+            ->orderBy('title_en')->get();
 
         return view('admin.submissions.index', compact('submissions', 'forms', 'statusCounts', 'status', 'sort'));
     }
@@ -147,15 +151,83 @@ class SubmissionController extends Controller
         return "ssbc-submission-{$submission->id}.pdf";
     }
 
+    public function attachment(FormUpload $upload)
+    {
+        abort_unless(Storage::disk('public')->exists($upload->file_path), 404);
+
+        return Storage::disk('public')->download($upload->file_path, $upload->file_name);
+    }
+
+    private function exportRows(Request $request)
+    {
+        $request->validate([
+            'form_id' => 'nullable|string',
+            'from' => 'nullable|date',
+            'to' => 'nullable|date',
+        ]);
+
+        return FormSubmission::with(['answers', 'uploads'])
+            ->when($request->filled('form_id'), fn ($q) => $q->where('form_id', $request->input('form_id')))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('submitted_at', '>=', $request->input('from')))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('submitted_at', '<=', $request->input('to')))
+            ->when(in_array($request->input('status'), FormSubmission::STATUSES, true),
+                fn ($q) => $q->where('status', $request->input('status')))
+            ->orderBy('submitted_at')->orderBy('id')->get();
+    }
+
     public function export(Request $request)
     {
-        $from = $request->input('from');
-        $to   = $request->input('to');
-        $formId = $request->input('form_id');
-
         return Excel::download(
-            new SubmissionsExport($from, $to, $formId),
-            'ssbc-submissions-' . now()->format('Y-m-d') . '.xlsx'
+            new SubmissionsExport($this->exportRows($request), $request->input('form_id')),
+            'ssbc-submissions-'.now()->toDateString().'.xlsx'
         );
+    }
+
+    public function exportZip(Request $request)
+    {
+        $rows = $this->exportRows($request);
+        $name = 'ssbc-submissions-'.now()->toDateString();
+        $path = tempnam(sys_get_temp_dir(), 'ssbc-');
+        abort_if($path === false, 500);
+
+        try {
+            $zip = new \ZipArchive();
+            abort_unless($zip->open($path, \ZipArchive::OVERWRITE) === true, 500);
+            $workbook = Excel::raw(new SubmissionsExport($rows, $request->input('form_id')), 'Xlsx');
+            abort_unless($zip->addFromString("$name.xlsx", $workbook), 500);
+            unset($workbook);
+
+            $disk = Storage::disk('public');
+            $missing = [];
+            foreach ($rows as $row) {
+                $folder = $row->id.' - '.$this->archiveName($row->display_name, 'Applicant');
+                foreach ($row->uploads as $upload) {
+                    $entry = $folder.'/'.$upload->id.' - '.$this->archiveName($upload->file_name, 'Attachment');
+                    $source = $disk->path($upload->file_path);
+                    if (! is_file($source) || ! is_readable($source)) {
+                        $missing[] = $entry;
+                        continue;
+                    }
+                    abort_unless($zip->addFile($source, $entry), 500);
+                }
+            }
+            if ($missing) {
+                abort_unless($zip->addFromString('Missing attachments.txt', implode("\n", $missing)), 500);
+            }
+            abort_unless($zip->close(), 500);
+
+            return response()->download($path, "$name.zip")->deleteFileAfterSend();
+        } catch (\Throwable $e) {
+            unset($zip);
+            @unlink($path);
+            throw $e;
+        }
+    }
+
+    private function archiveName(?string $name, string $fallback): string
+    {
+        $clean = preg_replace('/[^\pL\pM\pN ._()-]+/u', '_', $name ?? '');
+
+        return trim(mb_strcut($clean, 0, 180), ' .') ?: $fallback;
     }
 }

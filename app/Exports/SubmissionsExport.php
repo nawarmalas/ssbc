@@ -3,81 +3,91 @@
 namespace App\Exports;
 
 use App\Models\FormSection;
-use App\Models\FormSubmission;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 
-class SubmissionsExport implements FromCollection, WithHeadings
+class SubmissionsExport extends StringValueBinder implements FromCollection, WithCustomValueBinder, WithEvents, WithHeadings
 {
-    public function __construct(
-        private ?string $from = null,
-        private ?string $to = null,
-        private ?string $formId = null,
-    ) {}
+    private array $columns = [];
+
+    private array $links = [];
+
+    public function __construct(private Collection $submissions, ?string $formId)
+    {
+        $this->setNumericConversion(false);
+        $forms = $formId ? [$formId] : $submissions->pluck('form_id')->unique()->all();
+        $sections = FormSection::with('allFields')->whereIn('form_id', $forms)
+            ->orderBy('form_id')->orderBy('order_index')->get();
+
+        foreach ($sections as $section) {
+            foreach ($section->allFields as $field) {
+                if ($field->field_type === 'file') {
+                    continue;
+                }
+                $prefix = count($forms) > 1 ? $section->form_id.' / ' : '';
+                $repeats = $section->is_repeatable ? max(5, $section->max_repeats) : 1;
+                for ($i = 0; $i < $repeats; $i++) {
+                    $suffix = $repeats > 1 ? ' ('.($i + 1).')' : '';
+                    $this->columns[] = [$field->id, $i, $prefix.$field->label_en.$suffix];
+                }
+            }
+        }
+    }
+
+    public function headings(): array
+    {
+        $headers = ['ID', 'Submitted At', 'Status', 'Display Name', 'IP Address', 'Form'];
+        array_push($headers, ...array_column($this->columns, 2));
+        $max = $this->submissions->max(fn ($sub) => $sub->uploads->count());
+        for ($i = 1; $i <= $max; $i++) {
+            $headers[] = "Attachment $i";
+        }
+
+        return $headers;
+    }
 
     public function collection(): Collection
     {
-        $sections = FormSection::with('allFields')
-            ->where('form_id', $this->formId ?: 'join-us')
-            ->orderBy('order_index')
-            ->get();
-
-        $query = FormSubmission::query()
-            ->with(['answers'])
-            ->orderBy('submitted_at');
-
-        $query->where('form_id', $this->formId ?: 'join-us');
-
-        if ($this->from) $query->whereDate('submitted_at', '>=', $this->from);
-        if ($this->to)   $query->whereDate('submitted_at', '<=', $this->to);
-
-        $maxRepeats = 5;
-
-        return $query->get()->map(function (FormSubmission $sub) use ($sections, $maxRepeats) {
+        return $this->submissions->map(function ($sub, $index) {
             $row = [
-                $sub->id,
-                $sub->submitted_at->format('Y-m-d H:i'),
-                $sub->status,
-                $sub->display_name,
-                $sub->ip_address,
+                $sub->id, $sub->submitted_at->format('Y-m-d H:i'), $sub->status,
+                $sub->display_name, $sub->ip_address, $sub->form_id,
             ];
-
-            foreach ($sections as $section) {
-                $repeats = $section->is_repeatable ? $maxRepeats : 1;
-                foreach ($section->allFields as $field) {
-                    if ($field->field_type === 'file') continue;
-                    for ($r = 0; $r < $repeats; $r++) {
-                        $row[] = $sub->answerFor($field->id, $r) ?? '';
-                    }
-                }
+            $answers = [];
+            foreach ($sub->answers as $answer) {
+                $answers[$answer->field_id][$answer->repeat_index] = $answer->answer_value;
+            }
+            foreach ($this->columns as [$field, $repeat]) {
+                $row[] = $answers[$field][$repeat] ?? null;
+            }
+            foreach ($sub->uploads as $upload) {
+                $row[] = $upload->file_name;
+                $cell = Coordinate::stringFromColumnIndex(count($row)).($index + 2);
+                $this->links[$cell] = route('admin.submissions.attachment', $upload);
             }
 
             return $row;
         });
     }
 
-    public function headings(): array
+    public function registerEvents(): array
     {
-        $sections = FormSection::with('allFields')
-            ->where('form_id', $this->formId ?: 'join-us')
-            ->orderBy('order_index')
-            ->get();
-
-        $maxRepeats = 5;
-        $headers = ['ID', 'Submitted At', 'Status', 'Display Name', 'IP Address'];
-
-        foreach ($sections as $section) {
-            $repeats = $section->is_repeatable ? $maxRepeats : 1;
-            foreach ($section->allFields as $field) {
-                if ($field->field_type === 'file') continue;
-                for ($r = 0; $r < $repeats; $r++) {
-                    $suffix = $repeats > 1 ? ' (' . ($r + 1) . ')' : '';
-                    $headers[] = $field->label_en . $suffix;
-                }
+        return [AfterSheet::class => function (AfterSheet $event) {
+            $sheet = $event->sheet->getDelegate();
+            $sheet->freezePane('B2');
+            $sheet->getDefaultColumnDimension()->setWidth(24);
+            $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getFont()->setBold(true);
+            foreach ($this->links as $cell => $url) {
+                $sheet->getCell($cell)->getHyperlink()->setUrl($url);
+                $font = $sheet->getStyle($cell)->getFont();
+                $font->setUnderline(true)->getColor()->setRGB('0563C1');
             }
-        }
-
-        return $headers;
+        }];
     }
 }

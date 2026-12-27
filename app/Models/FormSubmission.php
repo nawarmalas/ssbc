@@ -54,7 +54,7 @@ class FormSubmission extends Model
 
     public function formDefinition(): BelongsTo
     {
-        return $this->belongsTo(FormDefinition::class, 'form_id', 'form_id');
+        return $this->belongsTo(FormDefinition::class, 'form_id', 'form_id')->withTrashed();
     }
 
     public function answerFor(int $fieldId, int $repeatIndex = 0): ?string
