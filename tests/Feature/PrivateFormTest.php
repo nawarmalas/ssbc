@@ -99,6 +99,21 @@ class PrivateFormTest extends TestCase
         ]))->assertNotFound();
     }
 
+    public function test_forms_list_offers_delete_only_for_private_forms(): void
+    {
+        $form = $this->privateForm();
+        $this->actingAs(User::factory()->create());
+
+        foreach ([true, false] as $active) {
+            $form->update(['is_active' => $active]);
+            $page = $this->get('/admin/forms')->assertOk()
+                ->assertSeeTextInOrder([$active ? 'Disable' : 'Enable', 'Delete', 'Delete “Board Nomination”?'])
+                ->assertSee('Existing submissions and uploaded files will be kept.')
+                ->assertSee('action="'.route('admin.forms.destroy', $form).'"', false);
+            $this->assertSame(1, substr_count($page->getContent(), 'value="DELETE"'));
+        }
+    }
+
     public function test_duplicate_names_are_reported_inline(): void
     {
         $this->privateForm();

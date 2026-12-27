@@ -45,6 +45,14 @@
                                             {{ $form->is_active ? 'Disable' : 'Enable' }}
                                         </button>
                                     </form>
+                                    @include('partials.admin.confirm-delete', [
+                                        'action' => route('admin.forms.destroy', $form),
+                                        'title' => 'Delete “'.$form->title_en.'”?',
+                                        'message' => 'The form link will stop working. Existing submissions and uploaded files will be kept.',
+                                        'button' => 'Delete',
+                                        'confirmLabel' => 'Delete form',
+                                        'class' => 'font-semibold text-red-700 hover:underline',
+                                    ])
                                 @endif
                             </td>
                         </tr>
