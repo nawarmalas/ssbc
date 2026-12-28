@@ -205,8 +205,11 @@ class FormBuilderController extends Controller
             'options.*.value'    => ['required_with:options', 'string'],
             'options_source'     => ['nullable', Rule::in(['manual', 'sectors'])],
             'validation_rules'   => ['nullable', 'array'],
+            'validation_rules.date_mode' => ['nullable', Rule::in(['any', 'past', 'adult'])],
+            'validation_rules.allow_other' => ['boolean'],
             'file_config'        => ['nullable', 'array'],
             'file_config.accepted_types' => ['nullable', 'array'],
+            'file_config.max_files' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'file_config.max_size_mb'    => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 

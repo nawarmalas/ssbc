@@ -20,9 +20,15 @@ class FormUpload extends Model
         return ['created_at' => 'datetime'];
     }
 
+    public function disk()
+    {
+        // Older uploads were stored on the public disk.
+        return Storage::disk(str_starts_with($this->file_path, 'private-submissions/') ? 'local' : 'public');
+    }
+
     public function url(): string
     {
-        return Storage::disk('public')->url($this->file_path);
+        return route('admin.submissions.attachment', $this);
     }
 
     public function submission(): BelongsTo

@@ -8,7 +8,6 @@ use App\Models\FormDefinition;
 use App\Models\FormSection;
 use App\Models\FormSubmission;
 use App\Models\FormUpload;
-use Illuminate\Support\Facades\Storage;
 use Mpdf\Mpdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -153,9 +152,9 @@ class SubmissionController extends Controller
 
     public function attachment(FormUpload $upload)
     {
-        abort_unless(Storage::disk('public')->exists($upload->file_path), 404);
+        abort_unless($upload->disk()->exists($upload->file_path), 404);
 
-        return Storage::disk('public')->download($upload->file_path, $upload->file_name);
+        return $upload->disk()->download($upload->file_path, $upload->file_name);
     }
 
     private function exportRows(Request $request)
@@ -197,13 +196,12 @@ class SubmissionController extends Controller
             abort_unless($zip->addFromString("$name.xlsx", $workbook), 500);
             unset($workbook);
 
-            $disk = Storage::disk('public');
             $missing = [];
             foreach ($rows as $row) {
                 $folder = $row->id.' - '.$this->archiveName($row->display_name, 'Applicant');
                 foreach ($row->uploads as $upload) {
                     $entry = $folder.'/'.$upload->id.' - '.$this->archiveName($upload->file_name, 'Attachment');
-                    $source = $disk->path($upload->file_path);
+                    $source = $upload->disk()->path($upload->file_path);
                     if (! is_file($source) || ! is_readable($source)) {
                         $missing[] = $entry;
                         continue;

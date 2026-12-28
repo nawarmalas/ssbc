@@ -99,9 +99,13 @@ return [
         'number_max'     => 'Please enter a value no greater than :max.',
         // Form UI labels
         'preview_mode'       => 'Preview Mode — this form cannot be submitted from here.',
+        'other' => 'Other',
+        'other_required' => 'Enter another answer using 1 to 255 characters.',
         'add_another'        => '+ Add another',
         'remove_latest'      => 'Remove latest',
         'file_drop'          => 'Drag & drop or click to browse',
+        'files_hint' => 'Up to :count files (:types), :mb MB each',
+        'file_count' => 'Select at most :count files.',
         'file_hint'          => ':types — max :mb MB',
         'select_placeholder' => '— Select —',
     ],

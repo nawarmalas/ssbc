@@ -50,7 +50,7 @@
                                     @else
                                         @foreach($uploadsList as $upload)
                                             <dd class="text-sm mb-1">
-                                                <a href="{{ asset('storage/' . $upload->file_path) }}" target="_blank" download class="ssbc-file-link">
+                                                <a href="{{ $upload->url() }}" target="_blank" download class="ssbc-file-link">
                                                     <span aria-hidden="true">📄</span>
                                                     <span>{{ $upload->file_name }}</span>
                                                     <span class="text-ssbc-sage text-xs">({{ round($upload->file_size / 1024) }} KB)</span>

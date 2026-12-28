@@ -2,11 +2,14 @@
 
 @php
     $locale = app()->getLocale();
+    $privateForm = isset($formDefinition) && $formDefinition->isPrivate();
+    $dateModes = $form->flatMap->fields->where('field_type', 'date')
+        ->mapWithKeys(fn ($field) => [$field->id => $field->dateMode()]);
     $pageTitle = isset($formDefinition) ? $formDefinition->title($locale) : __('join.hero.heading');
     $pageIntro = isset($formDefinition)
         ? ($locale === 'ar'
-            ? ($formDefinition->description_ar ?: $formDefinition->description_en ?: __('join.intro'))
-            : ($formDefinition->description_en ?: $formDefinition->description_ar ?: __('join.intro')))
+            ? ($formDefinition->description_ar ?: $formDefinition->description_en ?: ($privateForm ? '' : __('join.intro')))
+            : ($formDefinition->description_en ?: $formDefinition->description_ar ?: ($privateForm ? '' : __('join.intro'))))
         : __('join.intro');
     $submitAction = $formAction ?? route('join.store', ['locale' => $locale]);
 
@@ -26,7 +29,7 @@
 @section('content')
 
 @include('partials.page-hero', [
-    'eyebrow'      => __('join.hero.eyebrow'),
+    'eyebrow'      => $privateForm ? null : __('join.hero.eyebrow'),
     'heading'      => $pageTitle,
     'body'         => $pageIntro,
     'padding'      => 'py-8 lg:py-8',
@@ -253,7 +256,7 @@
                                             {{-- radio --}}
                                             <template x-if="field.field_type === 'radio'">
                                                 <div class="flex flex-wrap gap-4 mt-1">
-                                                    <template x-for="opt in (field.options || [])" :key="opt.value">
+                                                    <template x-for="opt in choiceOptions(field)" :key="opt.value">
                                                         <label class="flex items-center gap-2 cursor-pointer text-sm">
                                                             <input type="radio"
                                                                    :name="'answers[' + field.id + '][' + (ri-1) + ']'"
@@ -270,7 +273,7 @@
                                             <template x-if="field.field_type === 'checkbox_group'">
                                                 <div>
                                                     <div class="grid sm:grid-cols-2 gap-2 mt-1">
-                                                        <template x-for="opt in (field.options || [])" :key="opt.value">
+                                                        <template x-for="opt in choiceOptions(field)" :key="opt.value">
                                                             <label class="flex items-start gap-2 cursor-pointer text-sm p-2 hover:bg-ssbc-beige/40 rounded transition-colors">
                                                                 <input type="checkbox"
                                                                        :name="'answers[' + field.id + '][' + (ri-1) + '][]'"
@@ -285,6 +288,13 @@
                                                 </div>
                                             </template>
 
+                                            <template x-if="otherSelected(field, ri-1)">
+                                                <input type="text" class="ssbc-input mt-2" maxlength="255"
+                                                       :name="'other[' + field.id + '][' + (ri-1) + ']'"
+                                                       :aria-label="t('other')" :placeholder="t('other')"
+                                                       x-model="otherAnswers[field.id + '_' + (ri-1)]">
+                                            </template>
+
                                             {{-- file --}}
                                             <template x-if="field.field_type === 'file'">
                                                 <div>
@@ -293,7 +303,8 @@
                                                          @drop.prevent="handleFileDrop(field, ri-1, $event)">
                                                         <input type="file"
                                                                :id="'f_' + field.id + '_' + (ri-1)"
-                                                               :name="'files[' + field.id + '][' + (ri-1) + ']'"
+                                                               :multiple="field.file_config?.max_files > 1"
+                                                               :name="'files[' + field.id + '][' + (ri-1) + ']' + (field.file_config?.max_files > 1 ? '[]' : '')"
                                                                :accept="'.' + (field.file_config?.accepted_types || ['pdf']).join(',.')"
                                                                :required="step === sIdx && field.is_required && ri === 1 && !fileNames[field.id + '_' + (ri-1)]"
                                                                @change="handleFileSelect(field, ri-1, $event)"
@@ -301,7 +312,7 @@
                                                         <div x-show="!fileNames[field.id + '_' + (ri-1)]">
                                                             <p class="text-sm text-ssbc-sage">{{ __('join.js.file_drop') }}</p>
                                                             <p class="text-xs text-ssbc-sage/70 mt-1"
-                                                               x-text="t('file_hint', { types: '.' + (field.file_config?.accepted_types || ['pdf']).join(', .'), mb: (field.file_config?.max_size_mb || 100) })"></p>
+                                                               x-text="t(field.file_config?.max_files > 1 ? 'files_hint' : 'file_hint', { count: field.file_config?.max_files, types: '.' + (field.file_config?.accepted_types || ['pdf']).join(', .'), mb: (field.file_config?.max_size_mb || 100) })"></p>
                                                         </div>
                                                         <div x-show="fileNames[field.id + '_' + (ri-1)]"
                                                              class="flex items-center justify-center gap-2">
@@ -398,6 +409,8 @@
 <script>
 function dynamicForm(sectionsJson) {
     const sections = sectionsJson;
+    const dateModes = @json($dateModes);
+    const storageKey = 'ssbc_form:' + (sections[0]?.form_id || location.pathname);
     const locale = document.documentElement.lang || 'en';
 
     // Loose URL pattern — must start with http(s):// and have a host
@@ -413,6 +426,7 @@ function dynamicForm(sectionsJson) {
         activeRepeat: 0,
         answers: {},
         dateParts: {},
+        otherAnswers: {},
         checkboxAnswers: {},
         repeats: {},
         fileNames: {},
@@ -444,11 +458,12 @@ function dynamicForm(sectionsJson) {
             });
 
             // Restore saved form state after a Laravel validation redirect.
-            const saved = sessionStorage.getItem('ssbc_form');
+            const saved = sessionStorage.getItem(storageKey);
             if (saved) {
                 try {
                     const state = JSON.parse(saved);
                     this.answers = Object.assign(this.answers, state.answers || {});
+                    this.otherAnswers = state.otherAnswers || {};
                     this.checkboxAnswers = Object.assign(this.checkboxAnswers, state.checkboxAnswers || {});
                     this.dateParts = Object.assign(this.dateParts, state.dateParts || {});
                     // Only restore step when Laravel has flashed validation errors.
@@ -460,6 +475,7 @@ function dynamicForm(sectionsJson) {
             }
 
             // Auto-save whenever any answer state changes.
+            this.$watch('otherAnswers', () => this.saveToSession());
             this.$watch('answers', () => this.saveToSession());
             this.$watch('checkboxAnswers', () => this.saveToSession());
             this.$watch('dateParts', () => this.saveToSession());
@@ -490,10 +506,10 @@ function dynamicForm(sectionsJson) {
             return this.sections[this.step] || null;
         },
 
-        // Returns the max date for date fields. Date-of-birth fields cap at 18 years ago.
+        // The builder can allow future dates or apply a cutoff.
         dateMaxFor(field) {
-            const label = (field.label_en || '').toLowerCase();
-            if (label.includes('birth') || label.includes('dob')) {
+            if (dateModes[field.id] === 'any') return null;
+            if (dateModes[field.id] === 'adult') {
                 const d = new Date();
                 d.setFullYear(d.getFullYear() - 18);
                 return d.toISOString().slice(0, 10);
@@ -535,10 +551,10 @@ function dynamicForm(sectionsJson) {
         },
 
         dateYearsFor(field) {
-            const label = (field.label_en || '').toLowerCase();
             const currentYear = new Date().getFullYear();
-            const maxYear = (label.includes('birth') || label.includes('dob')) ? currentYear - 18 : currentYear;
-            const minYear = maxYear - 100;
+            const mode = dateModes[field.id];
+            const maxYear = mode === 'any' ? currentYear + 100 : mode === 'adult' ? currentYear - 18 : currentYear;
+            const minYear = Math.min(currentYear, maxYear) - 100;
             return Array.from({ length: maxYear - minYear + 1 }, (_, i) => maxYear - i);
         },
 
@@ -561,6 +577,7 @@ function dynamicForm(sectionsJson) {
             for (const field of section.fields || []) {
                 const key = field.id + '_' + lastIndex;
                 delete this.answers[key];
+                delete this.otherAnswers[key];
                 delete this.checkboxAnswers[key];
                 delete this.fileNames[key];
                 delete this.fileErrors[key];
@@ -570,6 +587,20 @@ function dynamicForm(sectionsJson) {
 
             this.repeats[section.id] = current - 1;
             this.activeRepeat = Math.min(this.activeRepeat, current - 2);
+        },
+
+        choiceOptions(field) {
+            const options = field.options || [];
+            if (!field.validation_rules?.allow_other) return options;
+            return [...options, { value: '__other__', label_ar: this.t('other'), label_en: this.t('other') }];
+        },
+
+        otherSelected(field, repeatIndex) {
+            if (!field.validation_rules?.allow_other) return false;
+            const key = field.id + '_' + repeatIndex;
+            return field.field_type === 'checkbox_group'
+                ? this.checkboxAnswers[key]?.includes('__other__')
+                : field.field_type === 'radio' && this.answers[key] === '__other__';
         },
 
         toggleCheckbox(fieldId, repeatIndex, value) {
@@ -583,35 +614,29 @@ function dynamicForm(sectionsJson) {
         },
 
         handleFileSelect(field, repeatIndex, event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            this.validateAndSetFile(field, repeatIndex, file);
+            this.validateFiles(field, repeatIndex, event.target, event.target.files);
         },
 
         handleFileDrop(field, repeatIndex, event) {
-            const file = event.dataTransfer.files[0];
-            if (!file) return;
-            this.validateAndSetFile(field, repeatIndex, file);
+            this.validateFiles(field, repeatIndex, event.currentTarget.querySelector('input'), event.dataTransfer.files);
         },
 
-        validateAndSetFile(field, repeatIndex, file) {
+        validateFiles(field, repeatIndex, input, files) {
             const key = field.id + '_' + repeatIndex;
-            const maxBytes = (field.file_config?.max_size_mb || 100) * 1024 * 1024;
-            const accepted = (field.file_config?.accepted_types || ['pdf']).map(t => '.' + t);
-            const ext = '.' + file.name.split('.').pop().toLowerCase();
-
-            if (!accepted.includes(ext)) {
-                this.fileErrors[key] = this.t('file_type', { types: accepted.join(', ') });
-                this.fileNames[key] = null;
-                return;
+            const { max_files: count = 1, max_size_mb: mb = 100, accepted_types: types = ['pdf'] } = field.file_config || {};
+            const selected = Array.from(files);
+            let error = null;
+            if (selected.length > count) error = this.t('file_count', { count });
+            else if (selected.some(f => !types.includes(f.name.split('.').pop().toLowerCase()))) {
+                error = this.t('file_type', { types: types.join(', ') });
+            } else if (selected.some(f => f.size > mb * 1024 * 1024)) {
+                error = this.t('file_size', { mb });
             }
-            if (file.size > maxBytes) {
-                this.fileErrors[key] = this.t('file_size', { mb: (field.file_config?.max_size_mb || 100) });
-                this.fileNames[key] = null;
-                return;
-            }
-            this.fileErrors[key] = null;
-            this.fileNames[key] = file.name;
+            if (error) input.value = '';
+            else if (files !== input.files) input.files = files;
+            this.fileErrors[key] = error;
+            this.fileNames[key] = error ? null : selected.map(f => f.name).join(', ');
+            delete this.stepErrors[key];
         },
 
         // A "year" field is a number whose minimum is itself year-shaped (>= 1000).
@@ -767,9 +792,8 @@ function dynamicForm(sectionsJson) {
             }
             if (field.field_type === 'date') {
                 const max = this.dateMaxFor(field);
-                if (val > max) {
-                    const label = (field.label_en || '').toLowerCase();
-                    this.stepErrors[key] = label.includes('birth')
+                if (max && (val > max || (dateModes[field.id] === 'adult' && val === max))) {
+                    this.stepErrors[key] = dateModes[field.id] === 'adult'
                         ? this.t('dob')
                         : this.t('future_date');
                     return false;
@@ -792,6 +816,11 @@ function dynamicForm(sectionsJson) {
                     const key = field.id + '_' + r;
                     const requiredHere = field.is_required && r === 0;
 
+                    if (this.otherSelected(field, r) && !this.otherAnswers[key]?.trim()) {
+                        this.stepErrors[key] = this.t('other_required');
+                        valid = false;
+                        continue;
+                    }
                     if (field.field_type === 'checkbox_group') {
                         if (requiredHere && !(this.checkboxAnswers[key]?.length)) {
                             this.stepErrors[key] = this.t('select_one');
@@ -843,8 +872,9 @@ function dynamicForm(sectionsJson) {
         },
 
         saveToSession() {
-            sessionStorage.setItem('ssbc_form', JSON.stringify({
+            sessionStorage.setItem(storageKey, JSON.stringify({
                 answers: this.answers,
+                otherAnswers: this.otherAnswers,
                 checkboxAnswers: this.checkboxAnswers,
                 dateParts: this.dateParts,
                 currentStep: this.step,
@@ -1006,7 +1036,7 @@ function dynamicForm(sectionsJson) {
                 // Success: the controller 302-redirects to the thank-you page and
                 // XHR transparently follows it, so we land on a 200 at that URL.
                 if (res.status === 200) {
-                    sessionStorage.removeItem('ssbc_form');
+                    sessionStorage.removeItem(storageKey);
                     window.location.assign(res.url || window.location.href);
                     return;
                 }

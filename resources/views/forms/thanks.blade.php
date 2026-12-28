@@ -9,7 +9,7 @@
 
 @section('content')
 @include('partials.page-hero', [
-    'eyebrow' => __('join.hero.eyebrow'),
+    'eyebrow' => null,
     'heading' => __('join.thanks_heading'),
     'body' => $title,
 ])

@@ -10,8 +10,11 @@ use App\Models\FormSubmission;
 use App\Models\FormUpload;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Mail;
 
 class FormSubmissionService
@@ -21,7 +24,7 @@ class FormSubmissionService
         $form = FormService::getActiveForm($formId);
 
         $this->normaliseAnswers($request, $form);
-        $request->validate(
+        $validated = $request->validate(
             $this->rulesFor($request, $form),
             array_merge([
                 'answers.*.*.regex'          => __('join.js.phone_server'),
@@ -31,15 +34,26 @@ class FormSubmissionService
             ], $this->numberFieldMessages($form))
         );
 
-        $submission = FormSubmission::create([
-            'form_id'      => $formId,
-            'display_name' => strip_tags((string) $this->displayName($request, $form)),
-            'ip_address'   => $request->ip(),
-            'submitted_at' => now(),
-        ]);
+        $paths = [];
+        try {
+            $submission = DB::transaction(function () use ($request, $form, $formId, $validated, &$paths) {
+                $submission = FormSubmission::create([
+                    'form_id' => $formId,
+                    'display_name' => strip_tags((string) $this->displayName($request, $form)),
+                    'ip_address' => $request->ip(),
+                    'submitted_at' => now(),
+                ]);
+                $this->storeAnswers($request, $submission, $form);
+                $this->storeUploads($validated['files'] ?? [], $submission, $paths);
 
-        $this->storeAnswers($request, $submission, $form);
-        $this->storeUploads($request, $submission);
+                return $submission;
+            });
+        } catch (\Throwable $e) {
+            if ($paths) {
+                Storage::disk('local')->delete($paths);
+            }
+            throw $e;
+        }
 
         Mail::to('info@ssbc.org')->queue(new AdminSubmissionNotification($submission));
 
@@ -59,6 +73,27 @@ class FormSubmissionService
         foreach ($form as $section) {
             foreach ($section->fields as $field) {
                 if (! isset($answers[$field->id])) {
+                    continue;
+                }
+
+                if (in_array($field->field_type, ['radio', 'checkbox_group'], true)
+                    && ($field->validation_rules['allow_other'] ?? false)) {
+                    foreach ((array) $answers[$field->id] as $repeat => $value) {
+                        $choices = is_array($value) ? $value : [$value];
+                        $index = array_search('__other__', $choices, true);
+                        if ($index === false) {
+                            continue;
+                        }
+                        $custom = $request->input("other.{$field->id}.{$repeat}");
+                        $text = is_string($custom) ? trim(strip_tags($custom)) : '';
+                        if ($text === '' || mb_strlen($text) > 255) {
+                            throw ValidationException::withMessages([
+                                "answers.{$field->id}.{$repeat}" => __('join.js.other_required'),
+                            ]);
+                        }
+                        $choices[$index] = $text;
+                        $answers[$field->id][$repeat] = is_array($value) ? $choices : $text;
+                    }
                     continue;
                 }
 
@@ -159,17 +194,19 @@ class FormSubmissionService
             $count = $section->is_repeatable ? max(1, (int) ($repeats[$section->id] ?? 1)) : 1;
 
             foreach ($section->fields as $field) {
-                $labelLower = strtolower($field->label_en ?? '');
-                $isDob      = str_contains($labelLower, 'birth') || str_contains($labelLower, 'dob');
 
                 for ($repeat = 0; $repeat < $count; $repeat++) {
                     if ($field->field_type === 'file') {
-                        $rules["files.{$field->id}.{$repeat}"] = array_values(array_filter([
-                            $field->is_required && $repeat === 0 ? 'required' : 'nullable',
-                            'file',
-                            'mimes:'.$field->acceptedMimes(),
-                            'max:'.$field->maxFileSizeKb(),
-                        ]));
+                        $key = "files.{$field->id}.{$repeat}";
+                        $required = $field->is_required && $repeat === 0 ? 'required' : 'nullable';
+                        $limit = (int) ($field->file_config['max_files'] ?? 1);
+                        $fileRules = ['file', 'mimes:'.$field->acceptedMimes(), 'extensions:'.$field->acceptedMimes(), 'max:'.$field->maxFileSizeKb()];
+                        if ($limit > 1) {
+                            $rules[$key] = [$required, 'array', 'list', 'min:1', 'max:'.$limit];
+                            $rules[$key.'.*'] = ['required', ...$fileRules];
+                        } else {
+                            $rules[$key] = [$required, ...$fileRules];
+                        }
                         continue;
                     }
 
@@ -181,6 +218,9 @@ class FormSubmissionService
 
                     // checkbox_group: require array with at least 1 item
                     if ($field->field_type === 'checkbox_group') {
+                        if ($field->validation_rules['allow_other'] ?? false) {
+                            $rules["answers.{$field->id}.{$repeat}.*"] = ['required', 'string'];
+                        }
                         $rules["answers.{$field->id}.{$repeat}"] = $field->is_required && $repeat === 0
                             ? ['required', 'array', 'min:1']
                             : ['nullable', 'array'];
@@ -188,6 +228,9 @@ class FormSubmissionService
                     }
 
                     $fieldRules = [$field->is_required && $repeat === 0 ? 'required' : 'nullable'];
+                    if ($field->field_type === 'radio' && ($field->validation_rules['allow_other'] ?? false)) {
+                        $fieldRules[] = 'string';
+                    }
 
                     if ($field->field_type === 'email') {
                         $fieldRules[] = 'email';
@@ -205,7 +248,11 @@ class FormSubmissionService
                         }
                     } elseif ($field->field_type === 'date') {
                         $fieldRules[] = 'date';
-                        $fieldRules[] = $isDob ? "before:{$dobMax}" : "before_or_equal:{$today}";
+                        if ($field->dateMode() === 'adult') {
+                            $fieldRules[] = "before:{$dobMax}";
+                        } elseif ($field->dateMode() === 'past') {
+                            $fieldRules[] = "before_or_equal:{$today}";
+                        }
                     }
 
                     $rules["answers.{$field->id}.{$repeat}"] = $fieldRules;
@@ -329,7 +376,7 @@ class FormSubmissionService
                     'submission_id' => $submission->id,
                     'field_id'      => (int) $fieldId,
                     'repeat_index'  => (int) $repeatIndex,
-                    'answer_value'  => strip_tags(is_array($value) ? json_encode($value) : (string) $value),
+                    'answer_value'  => strip_tags(is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : (string) $value),
                     'created_at'    => now(),
                 ];
             }
@@ -340,45 +387,25 @@ class FormSubmissionService
         }
     }
 
-    private function storeUploads(Request $request, FormSubmission $submission): void
+    private function storeUploads(array $uploads, FormSubmission $submission, array &$paths): void
     {
-        $rawFiles = $request->file('files', []);
-
-        if (empty($rawFiles)) {
-            Log::warning('form_submission.store: no files in request', [
-                'submission_id' => $submission->id,
-                'form_id'       => $submission->form_id,
-                'content_type'  => $request->header('content-type'),
-                'content_length'=> $request->header('content-length'),
-                'post_max_size' => ini_get('post_max_size'),
-                'upload_max_size'=> ini_get('upload_max_filesize'),
-                'has_files_key' => isset($_FILES['files']),
-                'all_files_keys'=> array_keys($request->allFiles()),
-            ]);
-        }
-
-        foreach ($rawFiles as $fieldId => $repeatFiles) {
-            foreach ($repeatFiles as $repeatIndex => $file) {
-                if (! $file || ! $file->isValid()) continue;
-
-                try {
-                    $path = $file->store("submissions/{$submission->id}", 'public');
-                    if (! $path) continue;
-
+        foreach ($uploads as $fieldId => $repeatFiles) {
+            foreach ($repeatFiles as $repeatIndex => $files) {
+                foreach (Arr::wrap($files) as $file) {
+                    $path = $file->store("private-submissions/{$submission->id}", 'local');
+                    if (! $path) {
+                        throw ValidationException::withMessages([
+                            "files.$fieldId.$repeatIndex" => __('join.js.generic_submit'),
+                        ]);
+                    }
+                    $paths[] = $path;
                     FormUpload::create([
                         'submission_id' => $submission->id,
-                        'field_id'      => (int) $fieldId,
-                        'repeat_index'  => (int) $repeatIndex,
-                        'file_path'     => $path,
-                        'file_name'     => $file->getClientOriginalName(),
-                        'file_size'     => $file->getSize(),
-                    ]);
-                } catch (\Throwable $e) {
-                    Log::error('form_submission.store: failed to persist upload', [
-                        'submission_id' => $submission->id,
-                        'field_id'      => $fieldId,
-                        'repeat_index'  => $repeatIndex,
-                        'error'         => $e->getMessage(),
+                        'field_id' => $fieldId,
+                        'repeat_index' => $repeatIndex,
+                        'file_path' => $path,
+                        'file_name' => $file->getClientOriginalName(),
+                        'file_size' => $file->getSize(),
                     ]);
                 }
             }

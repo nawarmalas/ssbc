@@ -221,6 +221,21 @@
                 </div>
             </div>
 
+            <label class="block mt-4" x-show="fieldForm.field_type === 'date' && !fieldIsSystemManaged(editingField)" x-cloak>
+                <span class="ssbc-label">Allowed dates</span>
+                <select class="ssbc-input" x-model="fieldForm.validation_rules.date_mode">
+                    <option value="">Use existing default</option>
+                    <option value="any">Any date, including future dates</option>
+                    <option value="past">Today or earlier</option>
+                    <option value="adult">At least 18 years ago</option>
+                </select>
+            </label>
+            <label x-show="['radio', 'checkbox_group'].includes(fieldForm.field_type) && !fieldIsSystemManaged(editingField)"
+                   x-cloak class="mt-4 flex items-center gap-2 text-sm">
+                <input type="checkbox" x-model="fieldForm.validation_rules.allow_other">
+                Allow an “Other” answer with custom text
+            </label>
+
             {{-- Sector-filled options toggle (select / radio / checkbox_group) --}}
             <label x-show="['select','radio','checkbox_group'].includes(fieldForm.field_type) && !fieldIsSystemManaged(editingField)"
                    x-cloak
@@ -282,7 +297,9 @@
                     </template>
                 </div>
                 <div class="mt-3">
-                    <label class="ssbc-label">Max File Size (MB)</label>
+                    <label class="ssbc-label">Maximum files</label>
+                    <input type="number" x-model.number="fieldForm.file_config.max_files" min="1" max="20" class="ssbc-input w-24">
+                    <label class="ssbc-label">Max size per file (MB)</label>
                     <input type="number" x-model.number="fieldForm.file_config.max_size_mb"
                            min="1" max="100" class="ssbc-input w-24">
                 </div>
@@ -340,7 +357,7 @@ function formBuilder() {
             placeholder_en: '', placeholder_ar: '',
             field_type: 'text', is_required: true, is_active: true,
             options: [], options_source: 'manual',
-            validation_rules: {}, file_config: { accepted_types: ['pdf'], max_size_mb: 100 },
+            validation_rules: {}, file_config: { accepted_types: ['pdf'], max_size_mb: 100, max_files: 1 },
         },
 
         confirmModal: { open: false, message: '', warning: '', action: () => {} },
@@ -479,15 +496,15 @@ function formBuilder() {
                 is_active: !!field.is_active,
                 options: field.options ? JSON.parse(JSON.stringify(field.options)) : [],
                 options_source: field.options_source || 'manual',
-                validation_rules: field.validation_rules || {},
-                file_config: field.file_config || { accepted_types: ['pdf'], max_size_mb: 100 },
+                validation_rules: { ...field.validation_rules },
+                file_config: { accepted_types: ['pdf'], max_size_mb: 100, max_files: 1, ...field.file_config },
             } : {
                 section_id: sectionId,
                 label_en: '', label_ar: '',
                 placeholder_en: '', placeholder_ar: '',
                 field_type: 'text', is_required: true, is_active: true,
                 options: [], options_source: 'manual', validation_rules: {},
-                file_config: { accepted_types: ['pdf'], max_size_mb: 100 },
+                file_config: { accepted_types: ['pdf'], max_size_mb: 100, max_files: 1 },
             };
             this.fieldModalOpen = true;
         },

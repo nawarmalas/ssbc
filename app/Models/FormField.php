@@ -35,6 +35,15 @@ class FormField extends Model
         return $this->belongsTo(FormSection::class, 'section_id');
     }
 
+    public function dateMode(): string
+    {
+        // Preserve the previous behaviour for legacy fields until an editor selects a rule.
+        $label = strtolower($this->label_en ?? '');
+
+        return $this->validation_rules['date_mode']
+            ?? (str_contains($label, 'birth') || str_contains($label, 'dob') ? 'adult' : 'past');
+    }
+
     public function acceptedMimes(): string
     {
         $types = $this->file_config['accepted_types'] ?? ['pdf', 'jpg', 'jpeg', 'png'];
