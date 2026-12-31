@@ -8,6 +8,7 @@ use App\Models\FormDefinition;
 use App\Models\FormSection;
 use App\Models\FormSubmission;
 use App\Models\FormUpload;
+use App\Services\FormSubmissionSummary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ class SubmissionController extends Controller
 {
     private const APPLICATION_FORM_ID = 'join-us';
 
-    public function index(Request $request)
+    public function index(Request $request, FormSubmissionSummary $summary)
     {
         [$formId] = $this->selectedForm($request);
         $query = $this->filteredSubmissions($request, $formId)->with('formDefinition');
@@ -55,23 +56,7 @@ class SubmissionController extends Controller
 
         $submissions = $query->paginate(30)->withQueryString();
 
-        $forms = FormDefinition::withTrashed()
-            ->where(fn ($q) => $q->whereNull('deleted_at')->orWhereHas('submissions')->orWhere('form_id', $formId))
-            ->withCount(['submissions as pending_submissions_count' => fn ($q) => $q->where('status', 'pending')])
-            ->get();
-
-        $historicalForms = FormSubmission::whereDoesntHave('formDefinition')
-            ->select('form_id')
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending_submissions_count', ['pending'])
-            ->groupBy('form_id')
-            ->get()
-            ->map(function (FormSubmission $row) {
-                $historicalForm = new FormDefinition(['form_id' => $row->form_id, 'title_en' => $row->form_id]);
-                $historicalForm->pending_submissions_count = (int) $row->pending_submissions_count;
-
-                return $historicalForm;
-            });
-        $forms = $forms->toBase()->concat($historicalForms)->sortBy('title_en');
+        $forms = $summary->forms($formId);
 
         return view('admin.submissions.index', compact('submissions', 'formId', 'forms', 'statusCounts', 'status', 'sort'));
     }

@@ -4,58 +4,49 @@
 @section('page_title', __('admin.overview'))
 
 @section('content')
-    @php
-        $cards = [
-            ['label' => __('admin.published_posts'),     'value' => $stats['published_posts'],     'href' => route('admin.news.index')],
-            ['label' => __('admin.pending_submissions'), 'value' => $stats['pending_submissions'], 'href' => route('admin.submissions.index')],
-            ['label' => __('admin.new_contact'),         'value' => $stats['new_contact'],         'href' => route('admin.contact.index')],
-        ];
-    @endphp
+    <div class="grid grid-cols-2 gap-4 mb-6">
+        <a href="{{ route('admin.news.index') }}" class="ssbc-admin-stat-card">
+            <p class="ssbc-admin-stat-label">{{ __('admin.published_posts') }}</p>
+            <p class="ssbc-admin-stat-value">{{ $stats['published_posts'] }}</p>
+        </a>
+        <a href="{{ route('admin.contact.index') }}" class="ssbc-admin-stat-card">
+            <p class="ssbc-admin-stat-label">{{ __('admin.new_contact') }}</p>
+            <p class="ssbc-admin-stat-value">{{ $stats['new_contact'] }}</p>
+        </a>
+    </div>
 
-    <div class="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
-        @foreach($cards as $card)
-            <a href="{{ $card['href'] }}" class="ssbc-admin-stat-card">
-                <p class="ssbc-admin-stat-label">{{ $card['label'] }}</p>
-                <p class="ssbc-admin-stat-value">{{ $card['value'] }}</p>
-            </a>
+    <h2 class="ssbc-admin-stat-label mb-4">{{ __('admin.form_submissions') }}</h2>
+    <div class="grid md:grid-cols-2 gap-4 mb-6">
+        @foreach($forms as $form)
+            @php($scope = ['form_id' => $form->form_id])
+            <section id="form-{{ $form->form_id }}" class="ssbc-admin-card min-w-0">
+                <div class="px-5 py-4">
+                    <h3 class="font-display text-xl font-bold text-ssbc-green break-words">
+                        {{ $form->title(app()->getLocale()) }}
+                        @if($form->trashed()) <span class="text-sm text-ssbc-sage">{{ __('admin.deleted_form') }}</span> @endif
+                    </h3>
+                    <div class="flex flex-wrap items-center gap-4 mt-3 text-sm font-semibold">
+                        <a class="ssbc-admin-btn-primary" href="{{ route('admin.submissions.index', $scope + ['status' => 'pending']) }}">
+                            {{ __('admin.status_pending') }} ({{ $form->pending_submissions_count }})
+                        </a>
+                        <a class="text-ssbc-green hover:underline" href="{{ route('admin.submissions.index', $scope) }}">
+                            {{ __('admin.view_all') }} ({{ $form->submissions_count }})
+                        </a>
+                        <a class="text-ssbc-green hover:underline" href="{{ route('admin.submissions.export', $scope) }}">
+                            {{ __('admin.export_excel') }}
+                        </a>
+                    </div>
+                </div>
+                @include('admin.dashboard-recent', ['rows' => $form->submissions, 'showRoute' => 'admin.submissions.show'])
+            </section>
         @endforeach
     </div>
 
-    <div class="ssbc-admin-card">
-        <div class="px-5 py-4 border-b border-gray-200">
-            <h2 class="text-sm font-semibold uppercase tracking-widest text-ssbc-sage">Recent Activity</h2>
+    <section id="contacts" class="ssbc-admin-card">
+        <div class="flex items-center justify-between px-5 py-4">
+            <h2 class="font-display text-xl font-bold text-ssbc-green">{{ __('admin.recent_contacts') }}</h2>
+            <a class="text-sm font-semibold text-ssbc-green hover:underline" href="{{ route('admin.contact.index') }}">{{ __('admin.view_all') }}</a>
         </div>
-        <div class="overflow-x-auto">
-            <table class="min-w-full text-sm">
-                <thead class="ssbc-admin-thead">
-                    <tr>
-                        <th class="text-left px-4 py-3">Type</th>
-                        <th class="text-left px-4 py-3">Name</th>
-                        <th class="text-left px-4 py-3">Date</th>
-                        <th class="text-left px-4 py-3">Status</th>
-                        <th class="px-4 py-3"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($recent as $row)
-                        <tr class="ssbc-admin-row">
-                            <td class="px-4 py-3">
-                                <span class="ssbc-status-badge bg-ssbc-beige/60 text-ssbc-green">{{ $row['type_label'] }}</span>
-                            </td>
-                            <td class="px-4 py-3 font-semibold text-ssbc-dark">{{ $row['name'] ?: '—' }}</td>
-                            <td class="px-4 py-3 text-ssbc-dark/70 whitespace-nowrap">{{ $row['date']?->format('d M Y H:i') }}</td>
-                            <td class="px-4 py-3">
-                                <span class="ssbc-status-badge ssbc-status-{{ $row['status'] }}">{{ __('admin.status_'.$row['status']) }}</span>
-                            </td>
-                            <td class="px-4 py-3 text-right">
-                                <a href="{{ $row['url'] }}" class="text-xs uppercase tracking-wider text-ssbc-green hover:text-ssbc-gold">View →</a>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5" class="px-4 py-8 text-center text-ssbc-sage">No recent activity.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
+        @include('admin.dashboard-recent', ['rows' => $contacts, 'showRoute' => 'admin.contact.show'])
+    </section>
 @endsection

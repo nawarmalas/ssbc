@@ -20,7 +20,11 @@ return [
 
     'overview' => 'نظرة عامة',
     'published_posts' => 'المنشورات المنشورة',
-    'pending_submissions' => 'طلبات قيد المراجعة (جميع النماذج)',
+    'form_submissions' => 'طلبات النماذج',
+    'deleted_form' => '(محذوف)',
+    'view_all' => 'عرض الكل',
+    'export_excel' => 'تصدير إلى Excel',
+    'recent_contacts' => 'أحدث رسائل التواصل',
     'new_contact' => 'رسائل تواصل جديدة',
 
     'type_submission' => 'طلب',

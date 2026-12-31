@@ -20,7 +20,11 @@ return [
 
     'overview' => 'Overview',
     'published_posts' => 'Published Posts',
-    'pending_submissions' => 'Pending Submissions (All Forms)',
+    'form_submissions' => 'Form submissions',
+    'deleted_form' => '(deleted)',
+    'view_all' => 'View all',
+    'export_excel' => 'Export Excel',
+    'recent_contacts' => 'Recent contact messages',
     'new_contact' => 'New Contact Submissions',
 
     'type_submission' => 'Submission',
