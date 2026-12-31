@@ -1,21 +1,38 @@
 @extends('layouts.admin')
 
-@section('title', 'Submissions')
-@section('page_title', 'Submissions')
-
 @php
-    $exportFilters = request()->only('from', 'to', 'form_id', 'status');
+    $scope = ['form_id' => $formId];
+    $exportFilters = $scope + request()->only('from', 'to', 'status');
+    $form = $forms->firstWhere('form_id', $formId);
+    $formTitle = $form?->title_en ?? ($formId === 'join-us' ? 'Join Us' : $formId);
     $statusLabels = collect(\App\Models\FormSubmission::STATUSES)
         ->mapWithKeys(fn ($s) => [$s => __('admin.status_'.$s)])
         ->all();
 @endphp
 
+@section('title', 'Submissions — ' . $formTitle)
+@section('page_title', 'Submissions')
+
 @section('content')
-<div class="flex flex-wrap gap-2 items-center justify-end mb-6">
+<div class="flex flex-wrap gap-4 items-end mb-6">
+    <form method="GET" action="{{ route('admin.submissions.index') }}" class="w-full sm:w-80 lg:w-96">
+        <label for="results-form" class="ssbc-admin-label">Submissions for</label>
+        <select id="results-form" name="form_id" class="ssbc-admin-input min-w-0" onchange="this.form.submit()">
+            @if(!$form)
+                <option value="{{ $formId }}" selected>{{ $formTitle }}</option>
+            @endif
+            @foreach($forms as $option)
+                <option value="{{ $option->form_id }}" @selected($formId === $option->form_id)>
+                    {{ $option->title_en }}{{ $option->trashed() ? ' (deleted)' : '' }}{{ $option->pending_submissions_count ? ' — '.$option->pending_submissions_count.' pending' : '' }}
+                </option>
+            @endforeach
+        </select>
+        <noscript><button class="ssbc-admin-btn-primary">View submissions</button></noscript>
+    </form>
     <a href="{{ route('admin.submissions.export', $exportFilters) }}"
-       class="ssbc-admin-btn-primary">Export Excel</a>
+       class="ssbc-admin-btn-primary" aria-label="Export Excel for {{ $formTitle }}">Export Excel</a>
     <a href="{{ route('admin.submissions.exportZip', $exportFilters) }}"
-       class="ssbc-admin-btn-primary" title="Excel workbook and uploaded files">Export ZIP</a>
+       class="ssbc-admin-btn-primary" title="Excel workbook and uploaded files for {{ $formTitle }}">Export ZIP</a>
 </div>
 
 {{-- Status filter pills with live counts (scoped to the form/date filters) --}}
@@ -41,17 +58,7 @@
     @if($status !== null)
         <input type="hidden" name="status" value="{{ $status }}">
     @endif
-    <div class="w-full sm:w-80 lg:w-96">
-        <label class="ssbc-admin-label">Form</label>
-        <select name="form_id" class="ssbc-admin-input min-w-0" onchange="this.form.submit()">
-            <option value="">All forms</option>
-            @foreach($forms as $form)
-                <option value="{{ $form->form_id }}" @selected(request('form_id') === $form->form_id)>
-                    {{ $form->title_en }}{{ $form->trashed() ? " (deleted)" : "" }}
-                </option>
-            @endforeach
-        </select>
-    </div>
+    <input type="hidden" name="form_id" value="{{ $formId }}">
     <div class="w-40">
         <label class="ssbc-admin-label">From</label>
         <input type="date" name="from" value="{{ request('from') }}" class="ssbc-admin-input">
@@ -69,8 +76,8 @@
         </select>
     </div>
     <button type="submit" class="ssbc-admin-btn-primary">Filter</button>
-    @if(request('from') || request('to') || request('form_id') || $status !== null || $sort !== 'newest')
-        <a href="{{ route('admin.submissions.index') }}" class="text-sm text-ssbc-sage hover:text-ssbc-green ml-2">Clear</a>
+    @if(request('from') || request('to') || $status !== null || $sort !== 'newest')
+        <a href="{{ route('admin.submissions.index', $scope) }}" class="text-sm text-ssbc-sage hover:text-ssbc-green ml-2">Clear</a>
     @endif
 </form>
 
@@ -114,12 +121,12 @@
                 <tr>
                     <td colspan="5" class="px-4 py-8 text-center text-ssbc-sage">
                         @if($status !== null)
-                            No applications with this status.
+                            No submissions with this status.
                             <a href="{{ request()->fullUrlWithQuery(['status' => null, 'page' => null]) }}"
                                class="ml-1 font-semibold text-ssbc-green underline hover:text-ssbc-gold">Show all</a>
-                        @elseif(request('form_id') || request('from') || request('to'))
+                        @elseif(request('from') || request('to'))
                             No submissions match these filters.
-                            <a href="{{ route('admin.submissions.index') }}"
+                            <a href="{{ route('admin.submissions.index', $scope) }}"
                                class="ml-1 font-semibold text-ssbc-green underline hover:text-ssbc-gold">Show all</a>
                         @else
                             No submissions yet.

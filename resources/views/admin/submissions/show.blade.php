@@ -4,7 +4,7 @@
 @section('page_title', $submission->display_name ?? 'Submission #' . $submission->id)
 
 @section('content')
-<a href="{{ route('admin.submissions.index') }}" class="text-sm text-ssbc-sage hover:text-ssbc-green">← Back to Submissions</a>
+<a href="{{ route('admin.submissions.index', ['form_id' => $submission->form_id]) }}" class="text-sm text-ssbc-sage hover:text-ssbc-green">← Back to Submissions</a>
 
 <div class="mt-4 flex flex-wrap items-start justify-between gap-3 mb-6">
     <div>

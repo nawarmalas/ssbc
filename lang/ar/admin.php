@@ -20,7 +20,7 @@ return [
 
     'overview' => 'نظرة عامة',
     'published_posts' => 'المنشورات المنشورة',
-    'pending_submissions' => 'طلبات قيد المراجعة',
+    'pending_submissions' => 'طلبات قيد المراجعة (جميع النماذج)',
     'new_contact' => 'رسائل تواصل جديدة',
 
     'type_submission' => 'طلب',

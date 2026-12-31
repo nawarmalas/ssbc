@@ -146,7 +146,11 @@ class PrivateFormTest extends TestCase
         $this->assertNotSame($form->form_id, $new->form_id);
         $this->assertSame(0, $new->submissions()->count());
         $this->assertSame($form->id, $submission->fresh()->formDefinition->id);
-        $this->get('/admin/submissions')->assertOk()->assertSee('Board Nomination (deleted)');
+        $this->get(route('admin.submissions.index'))->assertOk()->assertDontSeeText('Test applicant');
+        $this->get(route('admin.submissions.index', ['form_id' => $new->form_id]))
+            ->assertOk()->assertDontSeeText('Test applicant');
+        $this->get(route('admin.submissions.index', ['form_id' => $form->form_id]))
+            ->assertOk()->assertSeeText('Test applicant')->assertSeeText('Board Nomination (deleted)');
         $this->delete('/admin/forms/'.FormDefinition::where('form_id', 'join-us')->firstOrFail()->id)->assertForbidden();
     }
 

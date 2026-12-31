@@ -33,10 +33,13 @@
                                     {{ $form->visibility }}{{ $form->is_active ? '' : ' disabled' }}
                                 </span>
                             </td>
-                            <td class="px-4 py-3">{{ $form->submissions_count }}</td>
+                            <td class="px-4 py-3">
+                                <a href="{{ route('admin.submissions.index', ['form_id' => $form->form_id]) }}" class="ssbc-link-gold">View ({{ $form->submissions_count }})</a>
+                                <a href="{{ route('admin.submissions.export', ['form_id' => $form->form_id]) }}"
+                                   class="block whitespace-nowrap ssbc-link-gold" aria-label="Export Excel for {{ $form->title_en }}">Export Excel</a>
+                            </td>
                             <td class="px-4 py-3 text-right space-x-3 whitespace-nowrap">
                                 <a href="{{ route('admin.forms.builder', $form) }}" class="ssbc-link-gold">Builder</a>
-                                <a href="{{ route('admin.submissions.index', ['form_id' => $form->form_id]) }}" class="ssbc-link-gold">Submissions</a>
                                 @if($form->isPrivate())
                                     <form method="POST" action="{{ route('admin.forms.update', $form) }}" class="inline">
                                         @csrf @method('PATCH')

@@ -18,23 +18,21 @@ class SubmissionsExport extends StringValueBinder implements FromCollection, Wit
 
     private array $links = [];
 
-    public function __construct(private Collection $submissions, ?string $formId)
+    public function __construct(private Collection $submissions, string $formId)
     {
         $this->setNumericConversion(false);
-        $forms = $formId ? [$formId] : $submissions->pluck('form_id')->unique()->all();
-        $sections = FormSection::with('allFields')->whereIn('form_id', $forms)
-            ->orderBy('form_id')->orderBy('order_index')->get();
+        $sections = FormSection::with('allFields')->where('form_id', $formId)
+            ->orderBy('order_index')->get();
 
         foreach ($sections as $section) {
             foreach ($section->allFields as $field) {
                 if ($field->field_type === 'file') {
                     continue;
                 }
-                $prefix = count($forms) > 1 ? $section->form_id.' / ' : '';
                 $repeats = $section->is_repeatable ? max(5, $section->max_repeats) : 1;
                 for ($i = 0; $i < $repeats; $i++) {
                     $suffix = $repeats > 1 ? ' ('.($i + 1).')' : '';
-                    $this->columns[] = [$field->id, $i, $prefix.$field->label_en.$suffix];
+                    $this->columns[] = [$field->id, $i, $field->label_en.$suffix];
                 }
             }
         }

@@ -20,7 +20,7 @@ return [
 
     'overview' => 'Overview',
     'published_posts' => 'Published Posts',
-    'pending_submissions' => 'Pending Submissions',
+    'pending_submissions' => 'Pending Submissions (All Forms)',
     'new_contact' => 'New Contact Submissions',
 
     'type_submission' => 'Submission',

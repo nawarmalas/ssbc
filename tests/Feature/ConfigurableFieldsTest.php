@@ -70,7 +70,8 @@ class ConfigurableFieldsTest extends TestCase
             Storage::disk('public')->assertMissing($upload->file_path);
             $this->get($upload->url())->assertDownload('copy.pdf');
         }
-        $zip = $this->get('/admin/submissions/export-zip')->assertDownload()->getFile()->getPathname();
+        $zip = $this->get(route('admin.submissions.exportZip', ['form_id' => $form->form_id]))
+            ->assertDownload()->getFile()->getPathname();
         $archive = new \ZipArchive;
         $this->assertTrue($archive->open($zip));
         $this->assertSame(6, $archive->numFiles);

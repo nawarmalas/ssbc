@@ -18,9 +18,9 @@ class DashboardController extends Controller
         ];
 
         $recent = collect()
-            ->merge(FormSubmission::latest('submitted_at')->limit(5)->get()->map(fn ($r) => [
+            ->merge(FormSubmission::with('formDefinition')->latest('submitted_at')->limit(5)->get()->map(fn ($r) => [
                 'type'       => 'submission',
-                'type_label' => __('admin.type_submission'),
+                'type_label' => $r->formDefinition?->title_en ?? $r->form_id,
                 'name'       => $r->display_name,
                 'date'       => $r->submitted_at ?? $r->created_at,
                 'status'     => $r->status,
